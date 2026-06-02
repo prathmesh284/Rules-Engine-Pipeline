@@ -20,6 +20,7 @@ from pipeline.bfs_traversal import bfs_traversal
 from pipeline.five_check_filter import apply_five_checks
 from pipeline.candidate_assembler import assemble_candidate_set
 from utils.errors import InvalidEntryPointError, PipelineExecutionError, DataValidationError
+from .db import get_knowledge_nodes_by_hierarchy_levels
 
 
 class PipelineOrchestrator:
@@ -28,12 +29,11 @@ class PipelineOrchestrator:
     def __init__(
         self,
         hierarchy_levels: Dict[str, Any],
-        knowledge_nodes: Dict[str, Any],
         org_config: Optional[Dict[str, Any]] = None
     ):
         """Initialize orchestrator with data sources."""
         self.hierarchy_levels = hierarchy_levels
-        self.knowledge_nodes = knowledge_nodes
+        self.knowledge_nodes: Dict[str, Any] = {}
         self.org_config = org_config or {}
         self.derivability_threshold = self.org_config.get('derivability_threshold', 0.7)
 
@@ -75,12 +75,20 @@ class PipelineOrchestrator:
             # Stage 3: BFS Traversal
             # ================================================================
             bfs_start = time.time()
-            reachable_nodes, bfs_ms = await bfs_traversal(
+            reachable_levels, bfs_ms = await bfs_traversal(
                 entry_point_id,
-                self.hierarchy_levels,
-                self.knowledge_nodes
+                self.hierarchy_levels
             )
             metrics_dict['bfs_traversal_ms'] = bfs_ms
+
+            # Fetch only relevant knowledge nodes from the DB
+            self.knowledge_nodes = await get_knowledge_nodes_by_hierarchy_levels(
+                user.org_id,
+                list(reachable_levels.keys()),
+                include_zone2=True
+            )
+
+            reachable_nodes = self._load_reachable_nodes(reachable_levels)
 
             # ================================================================
             # Stage 4: Zone 2 Injection
@@ -175,6 +183,17 @@ class PipelineOrchestrator:
 
         return None
 
+    def _load_reachable_nodes(self, reachable_levels: Dict[str, int]) -> Dict[str, int]:
+        """
+        Map fetched knowledge nodes to BFS distances using hierarchy levels.
+        """
+        reachable_nodes = {}
+        for node_id, node_data in self.knowledge_nodes.items():
+            hierarchy_level_id = node_data.get('hierarchy_level_id')
+            if hierarchy_level_id in reachable_levels:
+                reachable_nodes[node_id] = reachable_levels[hierarchy_level_id]
+        return reachable_nodes
+
     def _inject_zone2(self, reachable_nodes: Dict[str, int]) -> Dict[str, int]:
         """
         Inject Zone 2 (global) nodes.
@@ -184,12 +203,10 @@ class PipelineOrchestrator:
         """
         combined = dict(reachable_nodes)
 
-        # Add all Zone 2 nodes with distance 0
+        # Add zone 2 nodes with distance 0 if they were fetched from the DB.
         for node_id, node_data in self.knowledge_nodes.items():
-            zone = node_data.get('zone', 1)
-            if zone == 2:  # Zone 2 = GLOBAL
-                if node_id not in combined:
-                    combined[node_id] = 0
+            if node_data.get('zone', 1) == 2:
+                combined.setdefault(node_id, 0)
 
         return combined
 

@@ -29,8 +29,6 @@ async def lifespan(app: FastAPI):
         users = await get_all_users()
         users_supra = [u for u in users if u.get("org_id") == "supra"]
         print(f"✓ {len(users_supra)} users loaded")
-        nodes = await get_all_knowledge_nodes("supra")
-        print(f"✓ {len(nodes)} knowledge nodes loaded")
     except Exception as e:
         print(f"✗ Startup error: {e}")
     yield
@@ -114,7 +112,6 @@ async def run_pipeline(request: RunPipelineRequest) -> Dict[str, Any]:
             raise HTTPException(status_code=404, detail=f"Organization {request.org_id} not found")
 
         hierarchy_levels = await get_all_hierarchy_levels(request.org_id)
-        knowledge_nodes = await get_all_knowledge_nodes(request.org_id)
 
         # Create user object
         user = User(

@@ -93,9 +93,8 @@ async def apply_five_checks(
     
     # ====================================================================
     # CHECK 3: PERMISSION
-    # Filter: hierarchy_level >= user.ceiling_level (higher number = lower access)
-    # Purpose: Role-based access ceiling
-    # Uses O(1) lookup from compiled permissions
+    # Filter: user must have read access for the node's hierarchy level
+    # Purpose: Role-based permission ceiling enforced with O(1) lookup
     # ====================================================================
     check3_time = time.time()
     check3_set = {}
@@ -106,17 +105,16 @@ async def apply_five_checks(
         node = all_nodes[node_id]
         hierarchy_level_id = node.get('hierarchy_level_id')
         
-        # Look up the level number
-        level_number = 999  # Default to very high if not found
-        # We'll need to pass hierarchy_levels to this function
-        # For now, use a simple check
-        
-        # In the actual implementation, we'd do:
-        # level_number = hierarchy_levels[hierarchy_level_id]['level_number']
-        # can_read = permissions.permission_map[level_number]['can_read']
-        
-        # Placeholder: assume valid for now
-        check3_set[node_id] = distance
+        if not hierarchy_level_id or hierarchy_level_id not in hierarchy_levels:
+            continue
+
+        level_number = hierarchy_levels[hierarchy_level_id].get('level_number')
+        if level_number is None:
+            continue
+
+        can_read = permissions.permission_map.get(level_number, {}).get('can_read', False)
+        if can_read:
+            check3_set[node_id] = distance
     
     current_set = check3_set
     check_counts['check_3_permission'] = len(current_set)

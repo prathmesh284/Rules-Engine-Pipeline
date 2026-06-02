@@ -69,6 +69,43 @@ async def get_all_knowledge_nodes(org_id: str) -> Dict[str, Dict[str, Any]]:
         return {}
 
 
+async def get_knowledge_nodes_by_hierarchy_levels(
+    org_id: str,
+    hierarchy_level_ids: List[str],
+    include_zone2: bool = True
+) -> Dict[str, Dict[str, Any]]:
+    """Fetch only knowledge nodes for the requested hierarchy levels plus optional global zone nodes."""
+    try:
+        result = {}
+
+        if hierarchy_level_ids:
+            response = (
+                supabase_admin.table("knowledge_nodes")
+                .select("*")
+                .eq("org_id", org_id)
+                .in_("hierarchy_level_id", hierarchy_level_ids)
+                .execute()
+            )
+            for node in response.data or []:
+                result[node['id']] = node
+
+        if include_zone2:
+            zone2_resp = (
+                supabase_admin.table("knowledge_nodes")
+                .select("*")
+                .eq("org_id", org_id)
+                .eq("zone", 2)
+                .execute()
+            )
+            for node in zone2_resp.data or []:
+                result[node['id']] = node
+
+        return result
+    except Exception as e:
+        print(f"Error fetching filtered knowledge nodes: {e}")
+        return {}
+
+
 async def get_organization(org_id: str) -> Optional[Dict[str, Any]]:
     """Fetch organization details."""
     try:
